@@ -3195,3 +3195,11 @@ html[data-scene] .roster,html[data-scene] .ovroster .roster{background:var(--pan
 @keyframes glassIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){ html[data-scene] .portal .card,html[data-scene] .arow,html[data-scene] .detail .group{animation:none} }
 html[data-anim="off"] .portal .card,html[data-anim="off"] .arow,html[data-anim="off"] .detail .group{animation:none}
+
+/* Decline packet (Dec 8): reason page, blank lines to write on, signature line */
+.pk-reason{white-space:normal;line-height:1.5;margin:6px 0 10px}
+.pk-lines span{display:block;height:28px;border-bottom:1px solid #999}
+.pk-sign{display:flex;gap:40px;margin-top:40px}
+.pk-sign span{flex:1;border-top:1px solid #333;padding-top:4px;font-size:9pt;color:#444}
+.pk-blank{display:inline-block;min-width:200px;border-bottom:1px solid #bbb}
+.declgroup>h3 .btn{margin-left:auto}

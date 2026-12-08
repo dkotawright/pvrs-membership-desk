@@ -2239,6 +2239,31 @@ try {
     if (await page.locator(".setpage").count() || !(await page.locator(".ov").count())) fail("leaving settings"); else ok("Home leaves the Settings page");
     await ctx.close();
   }
+  // ---- Decline packet (Dec 8): reason for declining + one print with the reason, original application and interview form
+  {
+    const D = 864e5, iso = d => localDay(Date.now() + d * D);
+    const { ctx, page } = await open(browser, { seed: [
+      ["applicants/x1", { name: "Dana Declined", email: "dana@example.com", type: "Regular", location: "Potsdam", app: { received: iso(-60), complete: "yes" }, sched: { completed: iso(-20) }, iv: { about: "Likes helping people", why: "Wants to give back" }, updatedAt: Date.now() - D, updatedBy: "dkota@pvrs.org" }],
+      ["applicants/x1/private/main", { board: { result: "denied", date: iso(-5), for: 1, against: 5, abstain: 0 }, appr: { committee: "yes" }, form: { submittedAt: Date.now() - 60 * D, person: { first: "Dana", last: "Declined" }, signature: { name: "Dana Declined" } }, secUpdatedAt: Date.now() - D }]] });
+    await wait(page, 1000);
+    await pickApplicant(page, "Georgia Thurmond");
+    await page.locator('.tabdock [data-tab="notes"]').click(); await wait(page, 300);
+    if (!(await page.locator("#declBox").isHidden())) fail("Declined box shows on a file that isn't declined"); else ok("the Declined box only shows on declined files");
+    await pickApplicant(page, "Dana Declined");
+    await page.locator('.tabdock [data-tab="notes"]').click(); await wait(page, 400);
+    const who = await page.locator("#declWho").textContent();
+    if (await page.locator("#declBox").isHidden() || !/Board vote: denied/.test(who) || !/against 5/.test(who)) fail("declined box: " + who); else ok("a declined file shows who declined it and the vote");
+    await page.locator("#f-decline-reason").fill("Did not meet the driving record requirement."); await page.locator("#f-decline-reason").blur(); await wait(page, 1300);
+    if ((await priv(page, "x1"))?.decline?.reason !== "Did not meet the driving record requirement.") fail("decline reason not saved: " + JSON.stringify((await priv(page, "x1"))?.decline)); else ok("the reason for declining saves on the private record");
+    if ((await page.evaluate(() => JSON.stringify(window.__mock.docs.get("portal/x1") || {}))).includes("driving record requirement")) fail("reason leaked to the portal"); else ok("the reason never reaches the applicant's portal");
+    await page.evaluate(() => { window.print = () => { window.__printed = document.getElementById("print")?.innerText || ""; }; });
+    await page.locator('#declBox [data-act="declpacket"]').click(); await wait(page, 600);
+    const pr = await page.evaluate(() => window.__printed || "");
+    if (!/Application declined/.test(pr) || !/Did not meet the driving record requirement\./.test(pr) || !/Interview form/.test(pr) || !/Likes helping people/.test(pr) || !/Wants to give back/.test(pr) || !/Dana/.test(pr)) fail("decline packet: " + pr.slice(0, 600)); else ok("the decline packet prints the reason, the original application and the interview form");
+    const pages = await page.evaluate(() => document.querySelectorAll("#print .pk").length);
+    if (pages < 3) fail("packet pages: " + pages); else ok("each part of the packet starts on its own page");
+    await ctx.close();
+  }
   // phones: the command bar stays out of the way (the bottom menu is there), filters still reachable
   {
     const { ctx, page } = await open(browser, { w: 390, h: 844 });

@@ -190,6 +190,11 @@ function tabHTML(tab){
     ${group("Admin notes",[`<label class="row stack"><span class="lbl">Only admins see these</span><textarea id="f-notes" data-k="notes" rows="10" placeholder="Anything about this applicant that should stay off the member view"></textarea></label>`])}
     ${group("Status",[F.seg("status","Override",[["open","In process"],["hold","On hold","warn"],["declined","Declined","bad"],["withdrawn","Withdrawn"]],true),
       F.note("“In process” lets the checklist set the stage automatically. Declined is never shown to the applicant; their portal reads as under review until the administrator's letter arrives.")])}
+    <section class="group declgroup" id="declBox" hidden><h3><span>Declined</span><button class="btn small primary" type="button" data-act="declpacket">Print decline packet</button></h3><div class="ios">
+      <div class="row"><span class="lbl">Decision<small id="declWho">—</small></span></div>
+      ${F.date("decline.date","Date declined")}
+      <label class="row stack"><span class="lbl">Reason for declining<small>Private: only admins see it. Never shown to the applicant. Printed in the decline packet.</small></span><textarea id="f-decline-reason" data-k="decline.reason" rows="5" maxlength="4000" placeholder="Why the committee or board declined this application"></textarea></label>
+      <div class="row"><span class="lbl"><small>The packet prints the reason, the original application and the completed interview form, one after another.</small></span></div></div></section>
     <section class="group"><h3><span>Follow-ups</span><small style="font-weight:500;color:var(--fg3)">Reminders for you; they show in To do on the day</small></h3><div class="ios" id="fuList"></div></section>
     <section class="group"><h3><span>Tags</span><small style="font-weight:500;color:var(--fg3)">Your own labels; filter the list by them</small></h3><div class="ios" id="tagBox"></div></section>
     <section class="group"><h3><span>Timeline</span><small style="font-weight:500;color:var(--fg3)">Dates from this file, in order (read only)</small></h3><div class="ios tline" id="tlList"></div></section>
@@ -927,7 +932,7 @@ function syncDetail(){
     const cal = a._booked ? `<button class="btn small" type="button" data-act="ics" title="Add to Calendar">${ICON.cal}<span class="tl">Calendar</span></button>` : "";
     $("#bookedActs").innerHTML = cal + (S.admin ? (a._booked ? `${S.sched && a._booked.start < Date.now() && !get(a, "sched.completed") ? `<button class="btn small" type="button" data-act="noshow" title="They didn't come: reopen booking and write to them">No-show</button>` : ""}<button class="btn small" type="button" data-act="book">Change</button><button class="btn small danger" type="button" data-act="release">Release</button>` : `<button class="btn small" type="button" data-act="book">Book a time</button>`) : "");
   }
-  renderImpressions(); renderDocs(a); renderHistory(); renderTimeline(a); renderMember(a); renderBoardReady(a); renderTags(a); renderFollows(a); renderNoShows(a); syncRefs(a); updateMsgBadges(); renderInterviewers(a); renderDupeNote(a); renderOrientTab(a);
+  renderImpressions(); renderDocs(a); renderHistory(); renderTimeline(a); renderDecline(a); renderMember(a); renderBoardReady(a); renderTags(a); renderFollows(a); renderNoShows(a); syncRefs(a); updateMsgBadges(); renderInterviewers(a); renderDupeNote(a); renderOrientTab(a);
   if (S.tab === "msgs" && !$("#dThread")?.childElementCount) renderMessages();
   syncSignoff(a);
   const dlr = $("#dlFromApp"); if (dlr) { const n = get(a, "form.person.dlNumber"); dlr.hidden = !n; if (n) { $("#dlNum").textContent = n; $("#dlFromAppNote").textContent = `Issued in ${get(a, "form.person.dlState") || "—"} · admins only`; } }
@@ -1011,6 +1016,67 @@ function renderOriginal(){
     + (!f && !papers.length ? `<div class="row"><span class="lbl" style="color:var(--fg2)">No original on file<small>${S.canEdit ? "Scan the signed paper application and click Upload original." : "The owner can upload a scan of the paper application."}</small></span></div>` : "");
 }
 const printForm = f => printHTML(`<section class="pk">${formHTML(f, true)}</section>`);
+/* ---------- decline packet (Dec 8, Dkota: "when we decline someone… print out their original application and their interview
+   form and the reason for declination") ---------- */
+// Who declined and when, from what's already on the file.
+function declineWho(a){
+  const out = [];
+  if (get(a, "board.result") === "denied") out.push(`Board vote: denied${get(a, "board.date") ? " on " + longDate(get(a, "board.date")) : ""}${["for", "against", "abstain"].some(k => get(a, "board." + k) !== undefined && get(a, "board." + k) !== "") ? ` (for ${+get(a, "board.for") || 0}, against ${+get(a, "board.against") || 0}, abstain ${+get(a, "board.abstain") || 0})` : ""}`);
+  if (get(a, "appr.committee") === "no") out.push("Membership committee: did not recommend approval");
+  if (a.status === "declined") out.push("Marked declined on the file");
+  return out;
+}
+function renderDecline(a){
+  const box = $("#declBox"); if (!box || !a) return;
+  box.hidden = !isDeclined(a);
+  const w = $("#declWho"); if (w) w.textContent = declineWho(a).join(" · ") || "—";
+}
+// The interview form as printed: every section and question from the Interview tab, in order, with the answers given.
+function interviewFormHTML(a){
+  LABELS = LABELS || fieldLabels();
+  const box = document.createElement("div"); box.innerHTML = tabHTML("iv");
+  const row = (k, v) => `<tr><th>${esc(k)}</th><td>${v ? esc(v) : `<span class="pk-blank">&nbsp;</span>`}</td></tr>`;
+  const when = a._booked ? slotLong(a._booked.start) : get(a, "sched.scheduled") ? `${longDate(get(a, "sched.scheduled"))}${get(a, "sched.time") ? " at " + get(a, "sched.time") : ""}` : "";
+  const crew = (Array.isArray(a.interviewers) ? a.interviewers : []).map(memberName).join(", ");
+  let html = `<table>${row("Applicant", a.name)}${row("Membership type", a.type)}${row("Interview date", when)}${row("Interview completed", get(a, "sched.completed") ? longDate(get(a, "sched.completed")) : "")}${row("Interviewers", crew)}</table>`;
+  const seen = new Set();
+  box.querySelectorAll(".group").forEach(g => {
+    if (g.classList.contains("signoff")) return;
+    const keys = [...g.querySelectorAll("[data-k]")].map(el => el.dataset.k).filter(k => !seen.has(k) && !/^sched\.|Init$|init$/.test(k) && !/^signoff\./.test(k));
+    if (!keys.length) return; keys.forEach(k => seen.add(k));
+    const title = g.querySelector(":scope > h3 > span")?.textContent.trim() || "";
+    html += `<h2>${esc(title)}</h2><table>${keys.map(k => { const v = get(a, k); return row((LABELS[k] || k).replace(/^\d+\.\s*/, ""), v === undefined || v === "" ? "" : histVal(String(v), k)); }).join("")}</table>`;
+  });
+  const sc = ivScore(a); if (sc.n) html += `<p><b>Interview score:</b> ${esc(ivScoreText(a))}</p>`;
+  return html;
+}
+async function printDeclinePacket(id){
+  const a = S.apps.get(id); if (!a || !S.admin) return;
+  if (!isDeclined(a)) return toast("This file isn't declined. Mark it declined (Notes → Status, the committee decision or the board vote) first.");
+  const reason = String(get(a, "decline.reason") || "").trim();
+  if (!reason) toast("No reason entered yet: the packet prints a blank space for it.");
+  const head = k => `<header><img src="/img/logo.png" alt=""><div><div class="pk-k">${esc(k)}</div><h1>${esc(a.name || "Applicant")}</h1></div></header>`;
+  const foot = `<footer>Potsdam Volunteer Rescue Squad · Confidential · printed ${esc(new Date().toLocaleDateString())}</footer>`;
+  const row = (k, v) => v ? `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>` : "";
+  const cover = `<section class="pk">${head("Application declined")}
+    <table>${row("Email", a.email)}${row("Phone", a.phone)}${row("Membership type", a.type)}${row("Applied", get(a, "app.received") ? longDate(get(a, "app.received")) : "")}
+      ${row("Date declined", get(a, "decline.date") ? longDate(get(a, "decline.date")) : "")}${row("Decision", declineWho(a).join("; "))}${row("Board notes", get(a, "board.notes"))}</table>
+    <h2>Reason for declining</h2>${reason ? `<p class="pk-reason">${esc(reason).replace(/\n/g, "<br>")}</p>` : `<div class="pk-lines">${"<span></span>".repeat(6)}</div>`}
+    <h2>In this packet</h2><ol class="pk-toc"><li>This page: decision and reason</li><li>Original application</li><li>Interview form</li></ol>
+    <div class="pk-sign"><span>Membership coordinator</span><span>Date</span></div>${foot}</section>`;
+  // the original application: the online form, or the newest paper copy (a scan opens in its own tab to print)
+  let orig = "", paper = null;
+  if (a.form) orig = `<section class="pk">${formHTML(a.form, true)}</section>`;
+  else {
+    let recs = S.sel === id ? S.records : [];
+    if (!recs.length) { try { recs = (await getDocs(collection(db, "applicants", id, "records"))).docs.map(d => ({ id: d.id, ...d.data() })); } catch { recs = []; } }
+    paper = recs.filter(isAppRec).sort((x, y) => (y.uploadedAt || 0) - (x.uploadedAt || 0))[0] || null;
+    orig = `<section class="pk">${head("Original application")}<p>${paper ? `The original is a paper copy on file (<b>${esc(paper.name)}</b>, uploaded ${esc(new Date(paper.uploadedAt).toLocaleDateString())}). It opens in its own tab to print with this packet.` : "No original application is on file. Upload the paper copy on the Application tab (Original application → Upload original)."}</p>${foot}</section>`;
+  }
+  const iv = `<section class="pk">${head("Interview form")}${interviewFormHTML(a)}${foot}</section>`;
+  printHTML(cover + orig + iv);
+  if (paper) { try { const url = await getDownloadURL(ref(storage, paper.path)); const w = window.open(url, "_blank"); if (!w) toast("Allow pop-ups to open the paper application, or open it from the Application tab."); } catch { toast("Couldn't open the paper application."); } }
+}
 // Header / ⌘K "Application": prints the online form, or opens the newest paper copy (PDFs can't be printed from here).
 async function printOriginal(id){
   const a = S.apps.get(id); if (!a) return;
@@ -2409,6 +2475,7 @@ function openPalette(){
       if (S.admin) out.push({ label: "Print application", sub: fn, icon: "⎙", run: go(() => printOriginal(id)) });
       if (S.admin) out.push({ label: "Timeline", sub: fn, icon: "◷", run: openFile(id, "notes") });
       if (S.admin) out.push({ label: "Print summary", sub: fn, icon: "⎙", run: go(() => printSummary(id)) });
+      if (S.admin && isDeclined(top)) out.push({ label: "Print decline packet", sub: fn, icon: "⎙", run: go(() => printDeclinePacket(id)) });
       if (S.canEdit) out.push({ label: "Add a follow-up", sub: fn, icon: "⏰", run: go(() => { select(id); setTimeout(openFollowUp, 80); }) });
       if (S.canEdit && refList(top).length) out.push({ label: "Email reference forms", sub: fn, icon: "✉", run: go(() => openRefsAll(id)) });
       if (S.canEdit && !get(top, "portal.invited") && okEmail(top.email)) out.push({ label: `Welcome ${first(top.name)}`, sub: "Portal invite, welcome message and email", icon: "✉", run: go(() => inviteToPortal(id)) });
@@ -2748,6 +2815,7 @@ function bindEvents(){
       if (k === "printform") { const a = S.apps.get(S.sel); if (a && a.form) printForm(a.form); return; }
       if (k === "printapp") return printOriginal(S.sel);
       if (k === "summary") return printSummary(S.sel);
+      if (k === "declpacket") return printDeclinePacket(S.sel);
       if (k === "followup") return openFollowUp();
       if (k === "assigniv") return openAssignInterviewers(S.sel);
       if (k === "uploadapp") return openUploadRecords(S.sel, "Application");
