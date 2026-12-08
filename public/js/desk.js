@@ -206,7 +206,7 @@ function tabHTML(tab){
 }
 
 /* ---------- state ---------- */
-const S = { oslots:new Map(), checkins:new Map(), signoffs:new Map(), library:[], msgs:[], records:[], requests:[], shared:new Map(), secure:new Map(), apps:new Map(), portal:new Map(), slots:new Map(), staff:new Map(), files:[], hist:[], feedFiles:[],
+const S = { archive:new Map(), oslots:new Map(), checkins:new Map(), signoffs:new Map(), library:[], msgs:[], records:[], requests:[], shared:new Map(), secure:new Map(), apps:new Map(), portal:new Map(), slots:new Map(), staff:new Map(), files:[], hist:[], feedFiles:[],
   sel:null, tab:"app", filter:"all", q:"", admin:false, owner:false, me:"", settings:{}, ready:false };
 const pending = {}, inflight = {}, timers = {};
 let filesUnsub = null;
@@ -419,7 +419,7 @@ function openRetention(){
     if (!ids.length) return toast("Tick at least one file.");
     if (go.dataset.confirm !== "1") { go.dataset.confirm = "1"; go.textContent = `Confirm: delete ${ids.length} permanently`; return; }
     go.disabled = true;
-    for (const id of ids) await deleteApplicant(id, true);
+    for (const id of ids) await deleteApplicant(id, true, { archive: "stub" });
     closeModal(); toast(`Deleted ${ids.length} old file${ids.length === 1 ? "" : "s"}`);
   };
 }
@@ -599,7 +599,7 @@ function statsData(){
   let apps = 0, joined = 0, declined = 0, withdrew = 0; const waits = [], heard = new Map();
   // Funnel: this year's applications, how many reached each step (milestone index in MILESTONES; -1 = fully active)
   const funnel = [["Applied", 0], ["References in", 4], ["Interviewed", 6], ["Board approved", 8], ["Active member", -1]].map(([label, i]) => ({ label, i, n: 0 }));
-  for (const a of S.apps.values()) {
+  for (const a of statApps()) {
     const rec = get(a, "app.received"), bd = get(a, "board.date"), ok = get(a, "board.result") === "approved";
     if (rec && rec.startsWith(String(yr))) { const p = progress(a); for (const f of funnel) if (f.i === -1 ? p.cur === -1 : p.done[f.i]) f.n++;
       if (isDeclined(a)) declined++; else if (a.status === "withdrawn") withdrew++; }
@@ -614,7 +614,7 @@ function statsData(){
 function reportData(){
   const days = (x, y) => x && y ? Math.round((new Date(y + "T12:00") - new Date(x + "T12:00")) / 864e5) : null;
   const avg = l => l.length ? Math.round(l.reduce((s, n) => s + n, 0) / l.length) : null;
-  const all = [...S.apps.values()], g = get;
+  const all = statApps(), g = get;
   const span = (from, to) => { const l = all.map(a => days(g(a, from), g(a, to))).filter(n => n !== null && n >= 0); return { avg: avg(l), n: l.length }; };
   const spans = [["Application to interview done", span("app.received", "sched.completed")], ["Interview to board vote", span("sched.completed", "board.date")],
     ["Board approval to orientation", span("board.date", "onb.orientStarted")], ["Application to board vote", span("app.received", "board.date")]];
@@ -1050,8 +1050,8 @@ function interviewFormHTML(a){
   const sc = ivScore(a); if (sc.n) html += `<p><b>Interview score:</b> ${esc(ivScoreText(a))}</p>`;
   return html;
 }
-async function printDeclinePacket(id){
-  const a = S.apps.get(id); if (!a || !S.admin) return;
+async function printDeclinePacket(id, given = null, givenRecs = null){
+  const a = given || S.apps.get(id); if (!a || !S.admin) return;
   if (!isDeclined(a)) return toast("This file isn't declined. Mark it declined (Notes → Status, the committee decision or the board vote) first.");
   const reason = String(get(a, "decline.reason") || "").trim();
   if (!reason) toast("No reason entered yet: the packet prints a blank space for it.");
@@ -1068,8 +1068,8 @@ async function printDeclinePacket(id){
   let orig = "", paper = null;
   if (a.form) orig = `<section class="pk">${formHTML(a.form, true)}</section>`;
   else {
-    let recs = S.sel === id ? S.records : [];
-    if (!recs.length) { try { recs = (await getDocs(collection(db, "applicants", id, "records"))).docs.map(d => ({ id: d.id, ...d.data() })); } catch { recs = []; } }
+    let recs = givenRecs || (S.sel === id ? S.records : []);
+    if (!recs.length && !givenRecs) { try { recs = (await getDocs(collection(db, "applicants", id, "records"))).docs.map(d => ({ id: d.id, ...d.data() })); } catch { recs = []; } }
     paper = recs.filter(isAppRec).sort((x, y) => (y.uploadedAt || 0) - (x.uploadedAt || 0))[0] || null;
     orig = `<section class="pk">${head("Original application")}<p>${paper ? `The original is a paper copy on file (<b>${esc(paper.name)}</b>, uploaded ${esc(new Date(paper.uploadedAt).toLocaleDateString())}). It opens in its own tab to print with this packet.` : "No original application is on file. Upload the paper copy on the Application tab (Original application → Upload original)."}</p>${foot}</section>`;
   }
@@ -2088,6 +2088,7 @@ const setSections = () => [
   ...(S.owner ? [] : [{ k: "tour", l: "How this works", sub: "The short tour for your role", run: () => showTour(S.role, tourOpts()) }]),
   ...(S.owner ? [{ h: S.assistant ? "Squad (view only)" : "Squad" },
     { k: "team", l: "Team", sub: "Squad members, roles, access requests", run: openTeam, badge: S.requests.length },
+    { k: "storage", l: "Storage", sub: "Folders of people you deleted", run: openStorage },
     { k: "s-emails", l: "Emails and replies", sub: "Signature, addresses, saved replies", run: () => openSettings("s-emails") },
     { k: "s-lists", l: "Onboarding and member lists", sub: "Checklists, CME, deadlines, hand-offs", run: () => openSettings("s-lists") },
     { k: "s-ai", l: "Med Control", sub: "The AI assistant", run: () => openSettings("s-ai") },
@@ -2334,31 +2335,115 @@ async function importFile(file){
   } catch (e) { console.error(e); toast("Couldn't read that file. Use the JSON migration file."); }
 }
 
+/* ---------- Storage: folders of deleted people (Dec 8, Dkota: "when I delete someone… all their files save in a folder with
+   their name… don't affect our graph") ----------
+   archive/{id} = { name, type, email, archivedAt, by, shared, priv, files[], messages[] } for a full folder (files stay in Storage
+   where they were), or { stub: true, shared, priv } with every name, contact and answer stripped (retention clean-ups and folders
+   deleted for good), so the charts keep counting them. */
+// Strip anything personal from a record, keeping only the dates and results the charts and reports count.
+function statsOnly(shared, priv){
+  const pick = (o, keys) => { const out = {}; for (const k of keys) if (o && o[k] !== undefined) out[k] = clone(o[k]); return out; };
+  const refs = {}; for (const [k, r] of Object.entries((priv && priv.refs) || {})) refs[k] = pick(r, ["returned", "replace", "contacted"]).returned ? pick(r, ["returned", "replace"]) : {};
+  for (const k of Object.keys(refs)) refs[k].name = "Reference";   // refStatus only counts named references
+  return { shared: { app: pick(shared.app, ["received", "complete", "heard", "source"]), sched: pick(shared.sched, ["scheduled", "completed"]), type: shared.type || "", stage: shared.stage || "", createdAt: shared.createdAt || 0 },
+    priv: { mvr: pick(priv.mvr, ["completed"]), dl: pick(priv.dl, ["date", "valid"]), refs, appr: pick(priv.appr, ["committee"]), board: pick(priv.board, ["result", "date"]),
+      bg: pick(priv.bg, ["sterDone", "sterResult"]), notify: pick(priv.notify, ["applicant", "orientation", "chief", "tech"]), onb: pick(priv.onb, ["orientStarted", "memberSince", "direct", "byHand"]), status: priv.status || "" } };
+}
+async function archiveApplicant(id, kind = "full"){
+  const sh = (await getDoc(doc(db, "applicants", id))).data() || clone(S.shared.get(id) || {});
+  const pv = (await getDoc(doc(db, "applicants", id, "private", "main"))).data() || clone(S.secure.get(id) || {});
+  if (kind === "stub") { const so = statsOnly(sh, pv); return setDoc(doc(db, "archive", id), { stub: true, ...so, archivedAt: Date.now(), by: S.me }); }
+  const up = await getDocs(collection(db, "portal", id, "files")).catch(() => null), rec = await getDocs(collection(db, "applicants", id, "records")).catch(() => null);
+  const files = [...(up ? up.docs.map(d => ({ ...d.data(), from: "applicant" })) : []), ...(rec ? rec.docs.map(d => ({ ...d.data(), from: "squad" })) : [])]
+    .map(f => ({ label: String(f.label || "").slice(0, 200), name: String(f.name || "").slice(0, 300), path: f.path || "", size: f.size || 0, contentType: f.contentType || f.type || "", uploadedAt: f.uploadedAt || 0, from: f.from, confidential: !!f.confidential }));
+  const ms = await getDocs(collection(db, "portal", id, "messages")).catch(() => null);
+  const messages = ms ? ms.docs.map(d => d.data()).sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-300).map(m => ({ from: m.from || "", name: m.name || "", text: String(m.text || "").slice(0, 2000), at: m.at || 0 })) : [];
+  await setDoc(doc(db, "archive", id), { name: sh.name || "Unnamed applicant", type: sh.type || "", email: sh.email || "", archivedAt: Date.now(), by: S.me, shared: sh, priv: pv, files, messages });
+}
+function watchArchive(){
+  if (!S.admin) return;
+  onSnapshot(collection(db, "archive"), s => { S.archive = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); if (!S.sel && !S.chatOn && !S.setOn) renderOverview(); S._storePaint?.(); }, () => {});
+}
+// A folder (or stats entry) rebuilt into the same shape as a live file, for the charts and prints.
+const archApp = x => { const a = merge(clone(x.shared || {}), clone(x.priv || {})); a._id = x.id; a._archived = true; return a; };
+// Everyone the charts count: files on the dashboard plus deleted ones (their folders or stats entries).
+const statApps = () => [...S.apps.values(), ...[...(S.archive || new Map()).values()].filter(x => !S.apps.has(x.id)).map(archApp)];
+function openStorage(){
+  if (!S.admin) return;
+  let open = null;
+  const fmtSize = n => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1024))} KB`;
+  const M = openModal(`<div class="store" id="storeBox"></div>`, true);
+  const paint = () => { const box = $("#storeBox"); if (!box) return;
+    const all = [...(S.archive || new Map()).values()], folders = all.filter(x => !x.stub).sort((x, y) => (x.name || "").localeCompare(y.name || "")), stubs = all.length - folders.length;
+    const f = open && S.archive.get(open);
+    if (!f || f.stub) { open = null;
+      box.innerHTML = `<h3>Storage</h3><p class="help">When you delete someone, their files and paperwork are saved here in a folder with their name. They still count in Year at a glance and Reports.${stubs ? ` ${stubs} older file${stubs === 1 ? " was" : "s were"} cleared for good and ${stubs === 1 ? "is" : "are"} kept only as numbers for the charts.` : ""}</p>
+        ${folders.length ? `<div class="storegrid">${folders.map(x => `<button type="button" class="storefolder" data-folder="${esc(x.id)}"><span class="sf-ic" aria-hidden="true">📁</span><b>${esc(x.name)}</b><small>${esc([x.type, `${(x.files || []).filter(z => z.path).length} file${(x.files || []).filter(z => z.path).length === 1 ? "" : "s"}`, `deleted ${new Date(x.archivedAt).toLocaleDateString()}`].filter(Boolean).join(" · "))}</small></button>`).join("")}</div>`
+          : `<div class="oempty">Nothing here yet. People you delete from the dashboard will show up here.</div>`}
+        <div class="acts"><button class="btn" type="button" data-x>Close</button></div>`; return; }
+    const a = archApp(f), files = (f.files || []);
+    box.innerHTML = `<div class="storehead"><button class="btn small" type="button" data-storeback>‹ All folders</button><h3>📁 ${esc(f.name)}</h3></div>
+      <p class="help">${esc([f.type, f.email, `deleted ${new Date(f.archivedAt).toLocaleString()}${f.by ? " by " + memberName(f.by) : ""}`, isDeclined(a) ? "declined" : a.status === "withdrawn" ? "withdrew" : ""].filter(Boolean).join(" · "))}</p>
+      <div class="ios">${files.length ? files.map((z, i) => z.confidential || !z.path ? `<div class="row"><span class="lbl">🔒 ${esc(z.label || "Secure document")}<small>Kept by ${esc(PAPERWORK_EMAIL)}</small></span></div>`
+        : `<div class="row"><span class="lbl">${esc(z.name)}<small>${esc([z.label, z.from === "squad" ? "squad record" : "they uploaded", z.uploadedAt ? new Date(z.uploadedAt).toLocaleDateString() : "", fmtSize(z.size)].filter(Boolean).join(" · "))}</small></span><button class="btn small" type="button" data-storefile="${i}">Open</button></div>`).join("")
+        : `<div class="row"><span class="lbl" style="color:var(--fg2)">No uploaded files.</span></div>`}</div>
+      <div class="storeacts">${a.form ? `<button class="btn small" type="button" data-storeprint="app">Print application</button>` : ""}<button class="btn small" type="button" data-storeprint="iv">Print interview form</button>
+        ${isDeclined(a) ? `<button class="btn small" type="button" data-storeprint="decl">Print decline packet</button>` : ""}<button class="btn small" type="button" data-storeprint="sum">Print summary</button>
+        ${(f.messages || []).length ? `<button class="btn small" type="button" data-storeprint="msgs">Print messages (${f.messages.length})</button>` : ""}</div>
+      ${get(a, "notes") ? `<h4>Notes</h4><p class="help" style="white-space:pre-wrap">${esc(get(a, "notes"))}</p>` : ""}
+      <div class="acts">${S.canEdit && !S.assistant ? `<button class="btn danger" type="button" data-storedel style="margin-right:auto">Delete folder for good</button>` : ""}<button class="btn" type="button" data-x>Close</button></div>`;
+  };
+  paint(); S._storePaint = paint; M._cleanup = () => { S._storePaint = null; };
+  M.onclick = async e => { const t = e.target;
+    if (t.closest("[data-x]")) return closeModal();
+    const fo = t.closest("[data-folder]"); if (fo) { open = fo.dataset.folder; return paint(); }
+    if (t.closest("[data-storeback]")) { open = null; return paint(); }
+    const f = open && S.archive.get(open); if (!f) return;
+    const sf = t.closest("[data-storefile]"); if (sf) { const z = f.files[+sf.dataset.storefile]; if (!z || !z.path) return; const w = window.open("", "_blank");
+      try { const url = await getDownloadURL(ref(storage, z.path)); if (w) w.location = url; else location.href = url; } catch { if (w) w.close(); toast("Couldn't open that file."); } return; }
+    const pr = t.closest("[data-storeprint]"); if (pr) { const a = archApp(f), k = pr.dataset.storeprint;
+      const head = h => `<header><img src="/img/logo.png" alt=""><div><div class="pk-k">${esc(h)}</div><h1>${esc(f.name)}</h1></div></header>`;
+      if (k === "app") return printForm(a.form);
+      if (k === "iv") return printHTML(`<section class="pk">${head("Interview form")}${interviewFormHTML(a)}</section>`);
+      if (k === "decl") return printDeclinePacket(f.id, a, (f.files || []).filter(z => z.from === "squad"));
+      if (k === "sum") { S.apps.set(f.id, a); try { printSummary(f.id); } finally { S.apps.delete(f.id); } return; }
+      if (k === "msgs") return printHTML(`<section class="pk">${head("Messages")}<table>${f.messages.map(m => `<tr><th>${esc(new Date(m.at).toLocaleString())}<br><small>${esc(m.from === "staff" ? (m.name || "PVRS") : f.name)}</small></th><td>${esc(m.text)}</td></tr>`).join("")}</table></section>`); }
+    const del = t.closest("[data-storedel]"); if (del) { if (del.dataset.confirm !== "1") { del.dataset.confirm = "1"; del.textContent = "Confirm: delete their files for good"; return; }
+      del.disabled = true;
+      try { for (const z of f.files || []) if (z.path) await deleteObject(ref(storage, z.path)).catch(() => {});
+        const so = statsOnly(f.shared || {}, f.priv || {}); await setDoc(doc(db, "archive", f.id), { stub: true, ...so, archivedAt: f.archivedAt || Date.now(), by: S.me });
+        open = null; toast("Folder deleted. They still count in the charts."); } catch (err) { console.error(err); del.disabled = false; toast("Couldn't delete that folder."); } } };
+}
+
 /* ---------- delete ---------- */
 // Owner only. For clearing out test applicants (or anyone who withdraws).
 function confirmDelete(id){
   if (!S.canEdit) return ownerOnlyToast();
   const a = S.apps.get(id); if (!a) return;
   const M = openModal(`<h3>Delete ${esc(a.name || "this applicant")}?</h3>
-    <p class="help">Removes their file, interview answers, references, notes, history, portal, messages, uploads, staff records and their online application. This can't be undone.</p>
+    <p class="help">Takes them off the dashboard and saves a folder under their name in <b>Settings → Storage</b>: their uploads, squad records, online application, interview answers, notes and messages. They still count in Year at a glance and Reports.</p>
     <p class="help">🔒 Secure documents (medical, Social Security) stay with ${esc(PAPERWORK_EMAIL)}, who can delete it there.</p>
-    <div class="acts"><button class="btn" type="button" data-x>Cancel</button><button class="btn danger" type="button" id="delGo">Delete permanently</button></div>`);
+    <div class="acts"><button class="btn" type="button" data-x>Cancel</button><button class="btn danger" type="button" id="delGo">Delete and save to Storage</button></div>`);
   $("#delGo").focus();
   M.onclick = async e => {
     if (e.target.closest("[data-x]")) return closeModal();
     if (e.target.closest("#delGo")) { e.target.closest("#delGo").disabled = true; await deleteApplicant(id); closeModal(); }
   };
 }
-async function deleteApplicant(id, quiet = false, { keepRecordFiles = false } = {}){
+async function deleteApplicant(id, quiet = false, { keepRecordFiles = false, archive = "full" } = {}){
   if (S.assistant) return toast("Only Dkota can delete things.");
   if (!S.canEdit) return ownerOnlyToast();
   const a = S.apps.get(id);
+  // Save their folder first (Dec 8): if that fails, nothing is deleted. "full" keeps their files; "stub" (retention) keeps only
+  // name-free numbers for the charts; false (merging duplicates) keeps nothing because the other file lives on.
+  if (archive) { try { await archiveApplicant(id, archive); } catch (e) { console.error(e); return toast("Couldn't save their folder to Storage, so nothing was deleted. Try again."); } }
+  const keepFiles = archive === "full";
   try {
     const pd = (await getDoc(doc(db, "portal", id))).data();
     if (pd?.interviewRequest) await decideInterview(id, pd.interviewRequest.slotId, "decline");
     if (a && a._booked) await releaseFor(id);
     const files = await getDocs(collection(db, "portal", id, "files")).catch(() => null);
-    if (files) for (const f of files.docs) { if (f.data().path) await deleteObject(ref(storage, f.data().path)).catch(() => {}); await deleteDoc(f.ref).catch(() => {}); }
+    if (files) for (const f of files.docs) { if (f.data().path && !keepFiles) await deleteObject(ref(storage, f.data().path)).catch(() => {}); await deleteDoc(f.ref).catch(() => {}); }
     const pe = S.portal.get(id)?.email; if (pe) await deleteDoc(doc(db, "portalEmails", pe)).catch(() => {});
     await deleteDoc(doc(db, "portal", id)).catch(() => {});
     delete logBuf[id]; clearTimeout(logTimers[id]);
@@ -2369,7 +2454,7 @@ async function deleteApplicant(id, quiet = false, { keepRecordFiles = false } = 
     const rus = await getDocs(collection(db, "portal", id, "refUpdates")).catch(() => null);
     if (rus) for (const u of rus.docs) await deleteDoc(u.ref).catch(() => {});
     const recs = await getDocs(collection(db, "applicants", id, "records")).catch(() => null);
-    if (recs) for (const r0 of recs.docs) { if (r0.data().path && !keepRecordFiles) await deleteObject(ref(storage, r0.data().path)).catch(() => {}); await deleteDoc(r0.ref).catch(() => {}); }
+    if (recs) for (const r0 of recs.docs) { if (r0.data().path && !keepRecordFiles && !keepFiles) await deleteObject(ref(storage, r0.data().path)).catch(() => {}); await deleteDoc(r0.ref).catch(() => {}); }
     const hist = await getDocs(collection(db, "applicants", id, "history")).catch(() => null);
     if (hist) for (const h of hist.docs) await deleteDoc(h.ref).catch(() => {});
     const subs = await getDocs(query(collection(db, "submissions"), where("applicantId", "==", id))).catch(() => null);
@@ -2384,7 +2469,7 @@ async function deleteApplicant(id, quiet = false, { keepRecordFiles = false } = 
     await deleteDoc(doc(db, "applicants", id, "private", "main"));
     await deleteDoc(doc(db, "applicants", id));
     if (S.sel === id) S.sel = null;
-    renderList(); renderDetail(); if (!quiet) toast("Applicant deleted");
+    renderList(); renderDetail(); if (!quiet) toast(keepFiles ? `${a?.name || "Applicant"} deleted · saved to Settings → Storage` : "Applicant deleted");
   } catch (e) { console.error(e); toast("Couldn't delete. Try again."); }
 }
 
@@ -2435,6 +2520,7 @@ function openPalette(){
     { label: S.canEdit ? "Interview times" : "My interview times", show: canHostSlots(), words: "interview times slots schedule calendar", run: go(openSlots) },
     { label: "Week calendar", show: !$("#calBtn").hidden, words: "week calendar interview orientation times schedule this week", run: go(openWeekCal) },
     { label: "Waiting on", show: S.admin && S.role !== "interviewer", words: "waiting on references applicant you blocked stuck owes", run: go(openWaiting) },
+    { label: "Storage: deleted people's folders", show: S.owner, words: "storage archive deleted folders files old applicants removed", run: go(() => openSettingsPage("storage")) },
     { label: "Compliance board", show: S.admin, words: "compliance board members cards cpr expired expiring cme recertification hours current", run: go(openCompliance) },
     { label: "Orientation deadlines", show: S.admin, words: "orientation deadlines due late overdue new members progress", run: go(openOrientDeadlines) },
     { label: "Filter the list", show: !S.member, words: "filter filters type location stalled no movement stage", run: go(openFilters) },
@@ -4143,7 +4229,7 @@ async function mergeFiles(keepId, dropId){
   const cvK = C.convos.get(keepId)?.members || [], cvD = C.convos.get(dropId)?.members || [];
   if (cvD.length) { const members = [...new Set([...cvK, ...cvD])]; await setDoc(doc(db, "convos", keepId), { members, names: { ...(C.convos.get(keepId)?.names || {}), ...(C.convos.get(dropId)?.names || {}) }, updatedAt: Date.now() }); }
   await addDoc(collection(db, "applicants", keepId, "history"), { at: Date.now(), by: S.me, changes: [{ path: "_merged", from: dropName, to: ks.name || "" }] }).catch(() => {});
-  await deleteApplicant(dropId, true, { keepRecordFiles: true });
+  await deleteApplicant(dropId, true, { keepRecordFiles: true, archive: false });
   select(keepId); toast("Files combined.");
 }
 
@@ -4955,7 +5041,7 @@ export function startDesk({ email, role, owner, full = false, assistant = false,
   // A squad member who still owes orientation paperwork gets a way back to their orientation page.
   if (paperwork) { const pb = $("#paperBtn"); pb.hidden = false; if (paperwork === "records") { pb.querySelector(".nl").textContent = "My records"; pb.title = "Your cards, trainings and CME"; } pb.addEventListener("click", () => { location.href = "/?paperwork=1"; }); paintMnav(); }
   if (!S.owner) maybeTour(S.role, tourOpts());   // first visit only: what this role can do
-  watchOrientation(); watchChat(); startPresence(); $("#msgsBtn").hidden = false; paintMnav();
+  watchOrientation(); watchArchive(); watchChat(); startPresence(); $("#msgsBtn").hidden = false; paintMnav();
   const lost = () => { conn.classList.remove("on"); conn.textContent = "Connection lost · reload"; };
 
   // Admins load every file, interviewers only the ones assigned to them, members none (Messages only).

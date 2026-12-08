@@ -194,6 +194,13 @@ service cloud.firestore {
 
     // Application + interview: admins see all; interviewers only the applicants assigned to them (works for
     // "where interviewers array-contains me" queries); members none.
+    // Storage (Dec 8): a folder for each person deleted from the dashboard (or a name-free stats entry), so their files are
+    // kept and the charts still count them. Admins read it (charts); only the owner / Full access write or remove it.
+    match /archive/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if isOwner();
+    }
+
     match /applicants/{id} {
       allow read: if isAdmin() || assignedTo(resource.data);
       allow create: if isEditor();

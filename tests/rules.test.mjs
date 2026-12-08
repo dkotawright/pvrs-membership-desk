@@ -414,6 +414,13 @@ await t("member uploads a renewed card with its date", setDoc(doc(applicant, "po
 await t("renewed card: a date only on mem: uploads", setDoc(doc(applicant, "portal/a1/files/mf2"), memF({ docKey: "d1" })), false);
 await t("renewed card: the date must be a date", setDoc(doc(applicant, "portal/a1/files/mf3"), memF({ expires: "soon" })), false);
 await t("renewed card: can't mark it reviewed", setDoc(doc(applicant, "portal/a1/files/mf4"), memF({ reviewedAt: 1 })), false);
+// Storage folders of deleted people (Dec 8)
+await t("owner saves a deleted person's folder", setDoc(doc(owner, "archive/z1"), { name: "Old Applicant", shared: {}, priv: {}, files: [], archivedAt: now() }), true);
+await t("an admin reads the folders (charts)", getDoc(doc(admin, "archive/z1")), true);
+await t("an admin can't change a folder", setDoc(doc(admin, "archive/z1"), { name: "x" }), false);
+await t("a member can't read the folders", getDoc(doc(member, "archive/z1")), false);
+await t("an applicant can't read the folders", getDoc(doc(applicant, "archive/z1")), false);
+await t("the owner removes a folder", deleteDoc(doc(owner, "archive/z1")), true);
 await t("full access changes settings", setDoc(doc(full, "settings/main"), { signature: "Fran" }, { merge: true }), true);
 await t("an admin still can't change settings", setDoc(doc(admin, "settings/main"), { signature: "x" }, { merge: true }), false);
 await t("an admin can't give themselves full access", setDoc(doc(admin, "staff/admin@pvrs.org"), { role: "full" }), false);
