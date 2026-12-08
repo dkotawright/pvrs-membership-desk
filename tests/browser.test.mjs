@@ -2264,6 +2264,48 @@ try {
     if (pages < 3) fail("packet pages: " + pages); else ok("each part of the packet starts on its own page");
     await ctx.close();
   }
+  // ---- Storage (Dec 8): deleting someone saves a folder with their files; the charts still count them
+  {
+    const D = 864e5, iso = d => localDay(Date.now() + d * D);
+    const { ctx, page } = await open(browser, { seed: [
+      ["applicants/s1", { name: "Sam Stored", email: "sam@example.com", type: "Associate", location: "Potsdam", app: { received: iso(-20), complete: "yes", heard: "Friend or family" }, iv: { about: "Paramedic student" }, updatedAt: Date.now() - D, updatedBy: "dkota@pvrs.org" }],
+      ["applicants/s1/private/main", { notes: "Moved away", board: { result: "denied", date: iso(-2) }, form: { submittedAt: Date.now() - 20 * D, person: { first: "Sam", last: "Stored" }, signature: { name: "Sam Stored" } }, secUpdatedAt: Date.now() - D }],
+      ["applicants/s1/records/r1", { label: "MVR (driving record)", name: "mvr.pdf", path: "records/s1/mvr.pdf", size: 2048, uploadedAt: Date.now() - 5 * D, uploadedBy: "dkota@pvrs.org" }],
+      ["portal/s1", { email: "sam@example.com", name: "Sam Stored", steps: [], docs: [] }],
+      ["portal/s1/files/f1", { docKey: "", label: "Other", name: "cpr-card.jpg", path: "uploads/s1/cpr-card.jpg", size: 4096, contentType: "image/jpeg", uploadedAt: Date.now() - 4 * D, uploadedBy: "sam@example.com" }],
+      ["portal/s1/messages/m1", { text: "Thanks for considering me", from: "applicant", by: "sam@example.com", name: "Sam Stored", at: Date.now() - 3 * D }]] });
+    await wait(page, 1200);
+    const kpis = () => page.evaluate(() => [...document.querySelectorAll(".stats .kpi b")].map(b => b.textContent).join("|") + "#" + (document.querySelector(".funnel")?.textContent.replace(/\s+/g, " ") || "") + "#" + (document.querySelector(".hchart")?.textContent.replace(/\s+/g, " ") || ""));
+    const before = await kpis();
+    await pickApplicant(page, "Sam Stored");
+    await page.locator('.dhead [data-act="delete"]').click(); await wait(page, 300);
+    if (!/Settings → Storage/.test(await page.locator("#modal").textContent())) fail("delete window doesn't mention Storage"); else ok("the delete window says the folder is saved to Storage");
+    await page.locator("#delGo").click(); await wait(page, 2500);
+    const arch = await page.evaluate(() => window.__mock.docs.get("archive/s1"));
+    const gone = await page.evaluate(() => !window.__mock.docs.get("applicants/s1") && !window.__mock.docs.get("portal/s1"));
+    const deleted = await page.evaluate(() => window.__mock.deleted || []);
+    if (!arch || arch.name !== "Sam Stored" || !gone || arch.files?.length !== 2 || arch.priv?.notes !== "Moved away" || arch.messages?.[0]?.text !== "Thanks for considering me") fail("archive: " + JSON.stringify({ arch: arch && { name: arch.name, files: arch.files?.length, notes: arch.priv?.notes, msgs: arch.messages?.length }, gone }));
+    else ok("deleting saves a folder with their files, notes, application and messages, then takes them off the dashboard");
+    if (deleted.some(p => /s1\//.test(p))) fail("files were erased: " + deleted.join(", ")); else ok("their files stay in storage instead of being erased");
+    await page.locator("#overviewBtn").click(); await wait(page, 600);
+    const after = await kpis();
+    if (after !== before) fail(`charts changed after delete:\n${before}\n${after}`); else ok("Year at a glance, the funnel and the sources chart count deleted people the same as before");
+    await page.locator("#setPageBtn").click(); await wait(page, 300); await page.locator('[data-setsec="storage"]').click(); await wait(page, 500);
+    if (!/Sam Stored/.test(await page.locator("#setBody").textContent())) fail("folder missing from Storage"); else ok("Settings → Storage lists a folder with their name");
+    await page.locator('#setBody [data-folder="s1"]').click(); await wait(page, 300);
+    const fold = await page.locator("#setBody").textContent();
+    if (!/mvr\.pdf/.test(fold) || !/cpr-card\.jpg/.test(fold) || !/Print decline packet/.test(fold) || !/Moved away/.test(fold)) fail("folder contents: " + fold.replace(/\s+/g, " ").slice(0, 300)); else ok("the folder shows their files, notes and print buttons");
+    await page.evaluate(() => { window.print = () => { window.__printed = document.getElementById("print")?.innerText || ""; }; });
+    await page.locator('#setBody [data-storeprint="iv"]').click(); await wait(page, 400);
+    if (!/Paramedic student/.test(await page.evaluate(() => window.__printed || ""))) fail("archived interview print"); else ok("their interview form still prints from the folder");
+    await page.locator("#setBody [data-storedel]").click(); await page.locator("#setBody [data-storedel]").click(); await wait(page, 1200);
+    const stub = await page.evaluate(() => window.__mock.docs.get("archive/s1"));
+    const del2 = await page.evaluate(() => window.__mock.deleted || []);
+    if (!stub?.stub || stub.name || JSON.stringify(stub).includes("Sam") || JSON.stringify(stub).includes("Moved away") || !del2.includes("records/s1/mvr.pdf")) fail("delete for good: " + JSON.stringify(stub).slice(0, 300)); else ok("deleting a folder for good erases the files and leaves only name-free numbers");
+    await page.locator("#overviewBtn").click(); await wait(page, 600);
+    if (await kpis() !== before) fail("charts changed after deleting the folder for good"); else ok("the charts still count them after the folder is deleted for good");
+    await ctx.close();
+  }
   // phones: the command bar stays out of the way (the bottom menu is there), filters still reachable
   {
     const { ctx, page } = await open(browser, { w: 390, h: 844 });

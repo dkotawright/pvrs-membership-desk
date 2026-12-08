@@ -3203,3 +3203,13 @@ html[data-anim="off"] .portal .card,html[data-anim="off"] .arow,html[data-anim="
 .pk-sign span{flex:1;border-top:1px solid #333;padding-top:4px;font-size:9pt;color:#444}
 .pk-blank{display:inline-block;min-width:200px;border-bottom:1px solid #bbb}
 .declgroup>h3 .btn{margin-left:auto}
+
+/* Storage (Dec 8): folders of deleted people */
+.storegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin:10px 0}
+.storefolder{appearance:none;border:0;font:inherit;text-align:left;color:var(--fg);background:var(--fill);border-radius:18px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
+.storefolder:hover{background:var(--fill2)}
+.sf-ic{font-size:26px;line-height:1}
+.storefolder b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.storefolder small{color:var(--fg2);font-size:12px}
+.storehead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.storehead h3{margin:0}
+.storeacts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
