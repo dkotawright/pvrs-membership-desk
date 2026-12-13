@@ -1,0 +1,225 @@
+/* Shared foundations. Keep the existing theme switch, roles and print layouts. */
+@media screen {
+:root, :root[data-theme] {
+  --font:Inter,system-ui,sans-serif;
+  --font-display:Manrope,Inter,system-ui,sans-serif;
+  --squad:#0b1f3a; --action:#2456a6; --signal:#c52535;
+  --bg:#f5f7fa; --pane:#fff; --pane2:#f0f4fa; --box:#fff;
+  --fg:#172335; --fg2:#465b75; --fg3:#52647a; --navy:var(--squad);
+  --accent:#2456a6; --accent-soft:#eaf2fc; --border:#cbd6e4; --sep:#dae2ed;
+  --field-edge:#8192a9; --hover:#e9f0fa; --fill:#edf2f8; --fill2:#dae5f4;
+  --ink:var(--squad); --ink-2:#193758; --ink-fg:#fff; --ink-fg2:#ccdbf0;
+  --red:var(--signal); --red-fill:#b42132; --chart:var(--accent);
+  --s-act:#13734b; --s-appr:#945700;
+  --sel:var(--accent-soft); --tab-on:var(--sel); --soft:none; --card:var(--pane);
+  --dock:var(--pane); --dock-edge:var(--border);
+  --public-ink:var(--fg); --public-muted:var(--fg2); --public-red:var(--accent);
+  --public-paper:var(--pane); --public-solid:var(--pane); --public-action:var(--action);
+  --public-edge:var(--border); --public-tint:var(--accent-soft); --public-page:var(--bg);
+  --public-shadow:none;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --gutter:max(clamp(16px,4vw,48px),env(safe-area-inset-left),env(safe-area-inset-right));
+}
+:root[data-theme="dark"] {
+  --bg:#091321; --pane:#111f32; --box:#192b42; --pane2:#192b42;
+  --fg:#f5f8fc; --fg2:#c5d4e9; --fg3:#afbed2; --navy:#f5f8fc;
+  --border:#354b67; --sep:#2e435f; --field-edge:#829cb9; --hover:#213955;
+  --accent:#85b7ff; --accent-soft:#1b385c; --fill:#203652; --fill2:#2f4968;
+  --red:#ff919e; --s-act:#79e5bc; --s-appr:#ffd383;
+}
+@media (prefers-color-scheme:dark) { :root:not([data-theme="light"]) {
+  --bg:#091321; --pane:#111f32; --box:#192b42; --pane2:#192b42;
+  --fg:#f5f8fc; --fg2:#c5d4e9; --fg3:#afbed2; --navy:#f5f8fc;
+  --border:#354b67; --sep:#2e435f; --field-edge:#829cb9; --hover:#213955;
+  --accent:#85b7ff; --accent-soft:#1b385c; --fill:#203652; --fill2:#2f4968;
+  --red:#ff919e; --s-act:#79e5bc; --s-appr:#ffd383;
+}}
+body:has(#home:not([hidden])), body:has(#app:not([hidden])), body:has(.gate:not([hidden])) {background:var(--bg)}
+#pubnav {
+  background:var(--pane); padding:calc(10px + var(--safe-top)) max(var(--gutter), (100% - 1160px)/2) 10px;
+  min-height:calc(72px + var(--safe-top));border-bottom:1px solid var(--sep);
+}
+#pubnav .public-mark {background:white;border-radius:50%;padding:1px;width:46px;height:46px}
+#pubnav .pubbrand small {font-size:12px}
+#pubnav .publinks a,#pubnav #navApply {display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;font-size:14px;border-radius:8px}
+#pubnav #navApply {background:var(--accent-soft);color:var(--accent)}
+#pubnav .publinks a:hover,#pubnav #navApply:hover {background:var(--action);color:white}
+#home.gate {padding:calc(clamp(108px,10vw,144px) + var(--safe-top)) var(--gutter) 0}
+.public-hero {grid-template-columns:1fr 1.06fr;gap:clamp(28px,4vw,60px)}
+.public-intro,.public-photo {min-width:0}
+.public-kicker {font-size:12px;letter-spacing:.075em;line-height:1.5}
+.public-intro .public-kicker:before {content:"";display:inline-block;width:26px;height:3px;background:var(--signal);vertical-align:middle;margin-right:10px}
+#home .public-hero h1 {font:800 clamp(40px,5.05vw,68px)/1.06 var(--font-display);letter-spacing:-.055em;color:var(--navy);margin:16px 0 20px}
+#home .public-hero h1 span {color:var(--accent)}
+.public-lead {font-size:clamp(16px,1.35vw,18px);max-width:46ch;line-height:1.6}
+#home .public-action {min-height:50px;border-radius:9px;box-shadow:none;font:650 15px var(--font);padding:12px 18px}
+#home .public-action-main {background:var(--action);color:white}
+#home .public-action:hover {border-color:var(--accent);filter:brightness(.94)}
+.public-meta {font-size:14px}
+#home .public-photo {aspect-ratio:1.31;border-radius:14px;box-shadow:none}
+#home .public-photo figcaption {padding:12px 16px;background:#0b1f3aeb;color:#fff;font-size:13px}
+.public-journey {margin:clamp(40px,5vw,72px) 0;border-top:1px solid var(--border);padding-top:32px}
+.public-journey h2 {font:800 clamp(28px,3vw,36px)/1.2 var(--font-display);margin:6px 0 24px}
+#home .homepath {gap:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+#home .homepath li {position:relative;align-items:flex-start;flex-direction:column;gap:14px;background:none;border:0;box-shadow:none;border-radius:0;padding:0 12px 0 0}
+#home .homepath li:not(:last-child):before {content:"";position:absolute;top:18px;left:44px;right:8px;height:2px;background:var(--border)}
+#home .homepath b {width:36px;height:36px;background:var(--squad);color:white;border-radius:50%}
+#home .homepath span {font-size:16px}
+#home .homepath small {font-size:14px;line-height:1.5;margin-top:5px}
+.public-footer {background:var(--squad);color:#fff;padding:24px 0 calc(24px + var(--safe-bottom));font-size:14px;box-shadow:0 0 0 100vmax var(--squad);clip-path:inset(0 -100vmax)}
+.public-footer a {color:#fff;text-underline-offset:4px}
+
+/* Sign in, applications, reference forms, member status and paperwork. */
+:is(#signin,#confirm,#verify,#noaccess) .sheet,
+:is(#apply,#reference) .applycard, :is(#portal,#vault) .card {
+  border-radius:16px;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  background:var(--pane);border:1px solid var(--border);min-width:0;
+}
+#signin .signwrap>.sheet {gap:20px;padding:clamp(18px,4vw,36px)}
+#signin .public-signinfo {background:var(--squad);border-radius:14px}
+#signin .public-signinfo :is(a,.public-kicker) {color:#b9d9ff}
+:is(#signin,#apply,#confirm).gate {padding-top:calc(108px + var(--safe-top));padding-inline:var(--gutter)}
+:is(#apply,#reference) .applycard {padding:clamp(16px,3vw,34px)}
+:is(#apply,#reference) .applyhead {gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--sep);padding-bottom:18px}
+:is(#apply,#reference) .applybody {min-width:0;gap:22px}
+:is(#apply,#reference) .afgrid {gap:18px}
+:is(#apply,#reference) .af {min-width:0}
+:is(#apply,#reference) :is(.af label,.aflabel,.afs legend) {font-size:14px;line-height:1.45}
+:is(#apply,#reference) :is(.applyfine,.afnote,.af small) {font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+:is(#apply,#reference) :is(.af input,.af select,.af textarea,.afs textarea),#signin .field input {
+  min-width:0;min-height:46px;font-size:16px;border-color:var(--field-edge);border-radius:8px;scroll-margin:110px 0 90px
+}
+:is(#apply,#reference,#signin) [aria-invalid=true] {border-color:var(--red)!important}
+#apply .apsteps {gap:4px;background:var(--pane2);border:0}
+#apply .apsteps button {min-height:44px}
+#apply .apsteps em {font-size:13px}
+#apply .apsteps li.done span {background:#13734b;color:white}
+#apply .apsteps li.cur span {box-shadow:0 0 0 3px var(--pane)}
+#apply .applyfoot,#reference .applyfoot {bottom:0;padding:12px 0 max(8px,var(--safe-bottom));background:var(--pane);flex-wrap:wrap}
+:is(#apply,#reference,#signin,#confirm,#verify,#noaccess,#portal,#vault) .btn:not(.small) {min-height:46px;border-radius:9px;white-space:normal;height:auto;padding-block:10px}
+:is(#apply,#reference,#signin,#confirm,#verify,#noaccess,#portal,#vault) .btn.primary,#app .btn.primary:not(.danger) {background:var(--action);color:white;box-shadow:none;border-color:transparent}
+:is(#portal,#vault) .wrap {padding-inline:var(--gutter);min-width:0}
+#portal .pbar {border-radius:12px;gap:12px}
+#portal .hello {font-family:var(--font-display);letter-spacing:-.035em;overflow-wrap:anywhere}
+#portal .card.movecard {border-left:5px solid var(--accent);background:var(--accent-soft)}
+#portal .pnav button {min-height:44px}
+:is(#portal,#vault) .card h2 {font:750 21px/1.25 var(--font-display)}
+:is(#portal,#vault) .card .info {font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+
+/* Retain the existing desktop, icon rail and mobile navigation modes. */
+#app {--pvrs-glass:var(--pane);--pvrs-glass-strong:var(--pane);--pvrs-edge:var(--border);--pvrs-card-shadow:none;--pvrs-radius:14px}
+#app .side,#app .starthere {background:var(--squad);color:white;box-shadow:none;border-radius:14px}
+#app .side .nav-i {color:#e0eafb;border-radius:8px}
+#app .side .navh {color:#b4c9e6;letter-spacing:.08em}
+#app .side .nav-i:is(.on,:hover,:focus-visible) {color:white;background:#2456a6}
+#app :is(.ovcard,.detail .group,.lane,.starthere,.setnav) {backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+#app .ovcard.todo {border-top:3px solid var(--accent)}
+#app .ovcard h3,#app .detail .group h3 {font-family:var(--font-display);letter-spacing:-.015em;line-height:1.4;flex-wrap:wrap}
+#app :is(.ovcol,.ovmain,.detail .group,.ovcard,.ovhead>div) {min-width:0}
+#app .detail .group {overflow-wrap:anywhere}
+#app :is(.dhead,.mnav,.tabdock) {border-radius:12px}
+#app .arow {border-bottom:1px solid var(--sep)}
+#app .arow:hover {background:var(--hover)}
+#app .arow[aria-current=true] {background:var(--sel);box-shadow:inset 3px 0 var(--accent)}
+#app .btn {border-radius:8px}
+#app .side :focus-visible {outline:2px solid white;outline-offset:2px}
+@media (pointer:coarse) {
+  #app .side .nav-i,#app .btn:not(.small),#app .tabdock button {min-height:44px}
+  :is(#app,#portal,#vault,#reference,#confirm) :is(input,textarea,select) {font-size:16px}
+}
+@media (max-width:900px) {
+  .public-hero,#signin .signwrap {grid-template-columns:minmax(0,1fr)}
+  #signin .signwrap {max-width:550px}
+  #signin .public-signphoto {display:none}
+  #home .public-hero h1 {font-size:clamp(36px,8vw,56px);margin:12px 0}
+  #home .public-photo {aspect-ratio:1.85}
+  .public-lead {max-width:56ch}
+  #home .homepath {grid-template-columns:1fr 1fr;row-gap:24px}
+  #home .homepath li:nth-child(2):before {display:none}
+}
+@media (max-width:799px) {
+  #apply .apsteps {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-radius:10px;padding:4px;gap:0}
+  #apply .apsteps button {padding:4px 0}
+  #apply .apsteps em {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #apply .apsteps span {width:28px;height:28px}
+}
+@media (max-width:600px) {
+  #pubnav {min-height:calc(62px + var(--safe-top));padding:calc(8px + var(--safe-top)) var(--gutter) 8px}
+  #pubnav .pubbrand {font-size:14px;gap:7px}
+  #pubnav .pubbrand small {display:none}
+  #pubnav .public-mark {width:34px;height:34px}
+  #pubnav .publinks a,#pubnav #navApply {padding:6px 9px;font-size:14px}
+  #home.gate,#signin.gate,#apply.gate,#confirm.gate {padding-top:calc(86px + var(--safe-top))}
+  #home .public-hero h1 {font-size:clamp(32px,10vw,48px);max-width:none}
+  #home .public-kicker {font-size:11px;letter-spacing:.04em}
+  .public-intro .public-kicker:before {width:16px;margin-right:6px}
+  #home .public-action {font-size:14px;padding-inline:12px;min-height:46px;gap:6px}
+  #home .public-action-main {flex-grow:1}
+  #home .public-photo {aspect-ratio:1.45}
+  #home .public-photo figcaption {font-size:12px;padding:10px}
+  #home .homepath {grid-template-columns:1fr;gap:0}
+  #home .homepath li {flex-direction:row;gap:14px;min-height:78px}
+  #home .homepath li:not(:last-child):before {display:block;top:41px;left:17px;width:2px;bottom:5px;height:auto}
+  :is(#apply,#reference) .afgrid {grid-template-columns:minmax(0,1fr)}
+  :is(#apply,#reference) .af.half {grid-column:1/-1}
+  #apply .applyfoot .btn {padding-inline:12px}
+  .public-footer {flex-direction:column;gap:12px}
+}
+@media (max-width:360px) {
+  #pubnav .pubbrand>span:not(.public-mark) {display:none}
+  #home .public-action {width:100%}
+}
+@media (max-height:460px) {
+  #apply .applyfoot,#reference .applyfoot {position:static}
+  #home.gate,#apply.gate,#signin.gate {padding-top:calc(78px + var(--safe-top))}
+}
+@media (prefers-reduced-motion:reduce) {
+  .public-action,.public-hero,.applycard,.sheet,.card,.ovcard {animation:none;transition:none}
+}
+}
+@media screen {
+  html[data-scene] :is(#app,#portal,#signin,#apply,#reference,#vault) {
+    --glassc:var(--pane); --glassb:var(--border); --glassblur:none;
+  }
+  #app .side .nav-i:is([aria-current=true],[aria-pressed=true]) {background:#2456a6;color:white}
+  #app .starthere .sh-next {border-radius:10px}
+  #app .side .newbtn {background:white;color:var(--squad)}
+  #app .ovhead h1,#app .dhead h1 {font-family:var(--font-display);letter-spacing:-.035em}
+  #app .detail .group h3 {padding-block:15px}
+  #app .ovcard.todo h3 {color:var(--accent)}
+  #app .ovcard .olist button {min-height:44px}
+  #app .detail .row :is(input,select,textarea) {border-radius:7px}
+  #portal .pbar-acts,#vault .ptop {flex-wrap:wrap}
+  #portal .pbar-acts {gap:6px}
+  #portal .composer textarea {min-width:0}
+  #vault .ptop>div,#vault .vbar input {min-width:0;overflow-wrap:anywhere}
+  #portal .pnav {max-width:calc(100vw - 24px);overflow-x:auto}
+  @media (max-width:600px) {
+    :is(#portal,#vault) .card {padding:16px}
+    #portal .pbar {align-items:flex-start}
+    #vault .vbar {flex-wrap:wrap}
+    #apply .applyhead {gap:6px}
+    #apply .applyhead .saved {font-size:13px}
+    #apply .apsteps {margin-inline:-10px}
+    #apply .apsteps li {min-width:0}
+  }
+}
+@media screen and (max-height:680px), screen and (max-width:600px) {
+  #apply .applyfoot,#reference .applyfoot {position:static}
+}
+@media screen {
+  #pubnav .public-mark img {aspect-ratio:1;object-fit:contain}
+  #home .public-footer a {display:inline-flex;align-items:center;min-height:44px}
+  #home .public-footer {align-items:center;padding-block:14px calc(14px + var(--safe-bottom))}
+  #home .homepath li:not(:last-child)::before {display:block}
+  @media (min-width:601px) and (max-width:900px) {
+    #home .homepath li:nth-child(2)::before {display:none}
+  }
+}
+@media screen {
+  :is(#apply,#reference) .af.bad :is(input,select,textarea),
+  :is(#apply,#reference) .bad:is(input,select,textarea,.types,.choice) {
+    border-color:var(--red);outline:2px solid var(--red);outline-offset:1px
+  }
+}
