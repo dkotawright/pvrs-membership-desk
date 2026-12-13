@@ -3333,24 +3333,47 @@ function refNudge(a, i){
   if (!String(g("name") || "").trim() || g("form") || (g("returned") && !g("replace")) || !g("contacted")) return false;
   return daysSince(g("contacted")) >= NUDGE_DAYS && (!g("reminded") || daysSince(g("reminded")) >= NUDGE_DAYS);
 }
-async function remindRefLink(id, i){
+// Reference emails (Dec 13, Dkota: "a pop up i can copy and paste like for portal invites"). The desk can't send email
+// itself, so this shows the email to copy (or open in Mail). Nothing counts as sent until "I sent it" is tapped.
+function refMailText(a, i, remind, url){
+  const name = String(get(a,`refs.r${i}.name`) || "").trim();
+  return remind ? { subject: `Reminder: reference for ${a.name}`,
+    body: `Hi ${first(name)},\n\nJust a friendly reminder: ${a.name} listed you as a reference for the Potsdam Volunteer Rescue Squad, and we'd still love to hear from you. It takes about 5 minutes:\n\n${url}\n\nIf you've already sent it, thank you, and please ignore this note.\n\nThank you,\n${sig()}` }
+  : { subject: `Reference for ${a.name}: Potsdam Volunteer Rescue Squad`,
+    body: `Hi ${first(name)},\n\n${a.name} has applied to volunteer with the Potsdam Volunteer Rescue Squad and listed you as a reference. We'd be grateful if you could answer a few questions about them. It takes about 5 minutes:\n\n${url}\n\nThe link is just for you and works once. Your answers go only to the PVRS Membership Committee.\n\nThank you,\n${sig()}` };
+}
+async function refMail(id, i, remind, back){
   const a = S.apps.get(id); if (!a) return;
   const to = lower(get(a,`refs.r${i}.email`) || ""), name = String(get(a,`refs.r${i}.name`) || "").trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast("Add the reference's email address first."); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast("Add the reference's email address first."); if (!back) $(`#f-refs-r${i}-email`)?.focus(); return; }
   const url = await refLink(id, i); if (!url) return;
-  const body = `Hi ${first(name)},\n\nJust a friendly reminder: ${a.name} listed you as a reference for the Potsdam Volunteer Rescue Squad, and we'd still love to hear from you. It takes about 5 minutes:\n\n${url}\n\nIf you've already sent it, thank you, and please ignore this note.\n\nThank you,\n${sig()}`;
-  const l = document.createElement("a"); l.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`Reminder: reference for ${a.name}`)}&body=${encodeURIComponent(body)}`; l.click();
-  edit(id, `refs.r${i}.reminded`, today());
+  const t = refMailText(a, i, remind, url);
+  const done = () => { if (back) back(); else closeModal(); };
+  const M = openModal(`<h3>${remind ? "Reminder" : "Reference email"} for ${esc(name || "this reference")}</h3>
+    <p class="help">Copy this into your email and send it from your own account, or open it in Mail. Then tap <b>I sent it</b> so the desk knows (nothing is sent automatically).</p>
+    <div class="ios"><div class="row"><span class="lbl">To<small id="rmTo">${esc(to)}</small></span><button class="copy" type="button" data-rmcp="to">Copy</button></div>
+      <label class="row stack"><span class="lbl">Subject <button class="copy" type="button" data-rmcp="subject">Copy</button></span><input type="text" id="rmSubject" value="${esc(t.subject)}"></label>
+      <label class="row stack"><span class="lbl">Message <button class="copy" type="button" data-rmcp="body">Copy</button></span><textarea class="body" id="rmBody">${esc(t.body)}</textarea></label>
+      <div class="row"><span class="lbl">Their private link<small>${esc(url)}</small></span><button class="copy" type="button" data-rmcp="link">Copy</button></div></div>
+    <div class="acts"><button class="btn" type="button" id="rmClose">${back ? "‹ Back" : "Close"}</button><a class="btn" id="rmMail" href="#">Open in Mail</a><button class="btn" type="button" id="rmCopy">Copy email</button><button class="btn primary" type="button" id="rmSent">I sent it</button></div>`, true);
+  const mailHref = () => `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent($("#rmSubject").value)}&body=${encodeURIComponent($("#rmBody").value)}`;
+  const ml = $("#rmMail"); ml.href = mailHref(); M.querySelector(".sheet")?.addEventListener("input", () => { ml.href = mailHref(); });
+  M.onclick = async e => {
+    const cp = e.target.closest("[data-rmcp]");
+    if (cp) { e.preventDefault(); const k = cp.dataset.rmcp, v = k === "to" ? to : k === "link" ? url : k === "subject" ? $("#rmSubject").value : $("#rmBody").value;
+      const ok = await copyText(v, k === "body" ? $("#rmBody") : k === "subject" ? $("#rmSubject") : null);
+      toast(ok ? ({ to: "Email address", link: "Link", subject: "Subject", body: "Message" })[k] + " copied" : "Select it and copy it by hand"); return; }
+    if (e.target.id === "rmCopy") { const ok = await copyText(`Subject: ${$("#rmSubject").value}\n\n${$("#rmBody").value}`, $("#rmBody")); toast(ok ? "Email copied" : "Select the message and copy it by hand"); return; }
+    if (e.target.id === "rmClose") return done();
+    if (e.target.id === "rmSent") {
+      if (remind) edit(id, `refs.r${i}.reminded`, today());
+      else if (!get(a,`refs.r${i}.contacted`)) { edit(id, `refs.r${i}.contacted`, today()); edit(id, `refs.r${i}.method`, "Email"); }
+      toast(`Marked as sent to ${name || to}`); return done();
+    }
+  };
 }
-async function emailRefLink(id, i){
-  const a = S.apps.get(id); if (!a) return;
-  const to = lower(get(a,`refs.r${i}.email`) || ""), name = String(get(a,`refs.r${i}.name`) || "").trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast("Add the reference's email address first."); $(`#f-refs-r${i}-email`)?.focus(); return; }
-  const url = await refLink(id, i); if (!url) return;
-  const body = `Hi ${first(name)},\n\n${a.name} has applied to volunteer with the Potsdam Volunteer Rescue Squad and listed you as a reference. We'd be grateful if you could answer a few questions about them. It takes about 5 minutes:\n\n${url}\n\nThe link is just for you and works once. Your answers go only to the PVRS Membership Committee.\n\nThank you,\n${sig()}`;
-  const l = document.createElement("a"); l.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`Reference for ${a.name}: Potsdam Volunteer Rescue Squad`)}&body=${encodeURIComponent(body)}`; l.click();
-  if (!get(a,`refs.r${i}.contacted`)) { edit(id, `refs.r${i}.contacted`, today()); edit(id, `refs.r${i}.method`, "Email"); }
-}
+const remindRefLink = (id, i, back) => refMail(id, i, true, back);
+const emailRefLink = (id, i, back) => refMail(id, i, false, back);
 // Every reference needs their own private link, so it's one email each: this lists them with a button per person.
 function openRefsAll(id){
   if (!S.canEdit) return ownerOnlyToast();
@@ -3367,10 +3390,9 @@ function openRefsAll(id){
   const paint = () => {
     const todo = rows.filter(r => !status(r).done).length;
     $("#rallList").innerHTML = rows.map(r => { const st = status(r);
-      return `<div class="row"><span class="lbl">${esc(r.name)}<small>${esc(st.text)}</small></span>${st.done && !sent.has(r.i) ? "" : `<button class="btn small ${sent.has(r.i) ? "" : "primary"}" type="button" data-allmail="${r.i}" data-nudge="${st.nudge ? 1 : ""}">${sent.has(r.i) ? "Opened ✓" : st.nudge ? "Send reminder" : "Open email"}</button>`}</div>`; }).join("");
-    $("#rallNote").textContent = todo ? `${todo} to send. Click each button, then press Send in Mail.` : "Everyone here has answered or been received.";
+      return `<div class="row"><span class="lbl">${esc(r.name)}<small>${esc(st.text)}</small></span>${st.done ? "" : `<button class="btn small primary" type="button" data-allmail="${r.i}" data-nudge="${st.nudge ? 1 : ""}">${st.nudge ? "Reminder email" : "Show email"}</button>`}</div>`; }).join("");
+    $("#rallNote").textContent = todo ? `${todo} to send. Tap each button, copy the email into your own email, send it, then tap I sent it.` : "Everyone here has been emailed, has answered, or has been received.";
   };
-  const sent = new Set();
   const M = openModal(`<h3>Email reference forms</h3>
     <p class="help">Each reference gets their own email with a private link to the reference form for ${esc(a.name || "this applicant")}, so they go one at a time.</p>
     <div class="ios" id="rallList"></div><p class="help" id="rallNote"></p>
@@ -3379,7 +3401,7 @@ function openRefsAll(id){
   M.onclick = async e => {
     if (e.target.closest("[data-x]")) return closeModal();
     const b = e.target.closest("[data-allmail]"); if (!b) return;
-    b.disabled = true; await (b.dataset.nudge ? remindRefLink : emailRefLink)(id, +b.dataset.allmail); sent.add(+b.dataset.allmail); paint();
+    (b.dataset.nudge ? remindRefLink : emailRefLink)(id, +b.dataset.allmail, () => openRefsAll(id));
   };
 }
 function refAnswersHTML(a, i){
@@ -4284,15 +4306,13 @@ function bulkMessage(){
 function bulkRefs(){
   const okEmail = x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x || "");
   const rows = bulkApps().flatMap(a => [1, 2, 3, 4].map(i => ({ a, i, r: get(a, `refs.r${i}`) || {} })).filter(({ a, i, r }) => String(r.name || "").trim() && !r.form && !(r.returned && !r.replace) && okEmail(r.email) && (!r.contacted || refNudge(a, i))));
-  const sent = new Set();
-  const M = openModal(`<h3>Email references</h3><p class="help">References who haven't answered and are due an email. Each gets their own private link, so it's one email each: click a button, then press Send in Mail.</p>
-    <div class="ios">${rows.map((x, n) => `<div class="row"><span class="lbl">${esc(x.r.name)}<small>For ${esc(x.a.name)} · ${esc(x.r.email)}${x.r.contacted ? ` · emailed ${esc(fmtDate(x.r.contacted))}, no answer yet` : ""}</small></span><button class="btn small primary" type="button" data-bkr="${n}">${x.r.contacted ? "Send reminder" : "Open email"}</button></div>`).join("") || `<div class="row"><span class="lbl" style="color:var(--fg2)">Nobody here needs an email right now.</span></div>`}</div>
+  const M = openModal(`<h3>Email references</h3><p class="help">References who haven't answered and are due an email. Each gets their own private link, so it's one email each: tap a button, copy the email into your own email, send it, then tap I sent it.</p>
+    <div class="ios">${rows.map((x, n) => `<div class="row"><span class="lbl">${esc(x.r.name)}<small>For ${esc(x.a.name)} · ${esc(x.r.email)}${x.r.contacted ? ` · emailed ${esc(fmtDate(x.r.contacted))}, no answer yet` : ""}</small></span><button class="btn small primary" type="button" data-bkr="${n}">${x.r.contacted ? "Reminder email" : "Show email"}</button></div>`).join("") || `<div class="row"><span class="lbl" style="color:var(--fg2)">Nobody here needs an email right now.</span></div>`}</div>
     <div class="acts"><button class="btn" type="button" data-x>Done</button></div>`);
   M.onclick = e => {
-    if (e.target.closest("[data-x]")) { closeModal(); if (sent.size) bulkToggle(false); return; }
+    if (e.target.closest("[data-x]")) return closeModal();
     const b = e.target.closest("[data-bkr]"); if (!b) return; const x = rows[+b.dataset.bkr];
-    x.r.contacted ? remindRefLink(x.a._id, x.i) : emailRefLink(x.a._id, x.i);
-    sent.add(+b.dataset.bkr); b.textContent = "Opened ✓"; b.classList.remove("primary");
+    (x.r.contacted ? remindRefLink : emailRefLink)(x.a._id, x.i, bulkRefs);
   };
 }
 

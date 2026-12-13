@@ -98,13 +98,22 @@ try {
     await page.locator('.tabdock [data-tab="checks"]').click(); await wait(page, 300);
     if (!/Send Ann a private link/.test(await page.locator("#refFormNote1").textContent())) fail("form row text: " + await page.locator("#refFormNote1").textContent()); else ok("References tab offers the form link");
     await page.locator('[data-refmail="1"]').click(); await wait(page, 700);
-    const p = await priv(page, "a1"), tok = p.refs.r1.link;
+    let p = await priv(page, "a1"); const tok = p.refs.r1.link;
     const link = tok && await page.evaluate(t => window.__mock.docs.get("refLinks/" + t), tok);
     if (!tok || !/^[A-Za-z0-9_-]{24}$/.test(tok) || !link || link.appId !== "a1" || link.slot !== 1 || link.applicant !== "Georgia Thurmond" || link.refName !== "Ann Lee") fail("link not made: " + JSON.stringify({ tok, link })); else ok("owner makes a private 24-character link");
-    const mail = (await page.evaluate(() => window.__clicked || [])).find(h => h.startsWith("mailto:")) || "";
-    const body = decodeURIComponent(mail);
-    if (!body.startsWith("mailto:ann.lee%40example.com") && !body.startsWith("mailto:ann.lee@example.com") || !body.includes("/ref/" + tok) || !/Reference for Georgia Thurmond/.test(body) || !/Hi Ann/.test(body)) fail("email wrong: " + body.slice(0, 300)); else ok("Email link opens a personal email to the reference with their link");
-    if (!p.refs.r1.contacted || p.refs.r1.method !== "Email") fail("contacted date not filled"); else ok("Date contacted filled in");
+    const shown = { to: await page.locator("#rmTo").textContent(), subj: await page.locator("#rmSubject").inputValue(), body: await page.locator("#rmBody").inputValue() };
+    if (shown.to !== "ann.lee@example.com" || !/Reference for Georgia Thurmond/.test(shown.subj) || !shown.body.includes("/ref/" + tok) || !/Hi Ann/.test(shown.body)) fail("copy window wrong: " + JSON.stringify(shown).slice(0, 300)); else ok("Email link shows a copy-and-paste email with the reference's address, subject and private link");
+    if ((await page.evaluate(() => window.__clicked || [])).some(h => h.startsWith("mailto:"))) fail("mail opened without asking"); else ok("nothing opens in Mail until asked");
+    await page.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
+    await page.locator('[data-rmcp="body"]').click(); await page.locator("#rmCopy").click(); await wait(page, 1200);
+    const copied = await page.evaluate(() => window.__copied);
+    if (copied.length !== 2 || !copied[0].includes("/ref/" + tok) || !/^Subject: Reference for Georgia Thurmond/.test(copied[1])) fail("copy buttons: " + JSON.stringify(copied).slice(0, 200)); else ok("Copy buttons copy the message and the whole email");
+    if ((await priv(page, "a1")).refs.r1.contacted) fail("marked emailed before I sent it"); else ok("copying alone doesn't mark the reference as emailed");
+    const mh = await page.locator("#rmMail").getAttribute("href");
+    if (!decodeURIComponent(mh).startsWith("mailto:ann.lee@example.com") || !decodeURIComponent(mh).includes("/ref/" + tok)) fail("Open in Mail link: " + mh.slice(0, 120)); else ok("Open in Mail is still there");
+    await page.locator("#rmSent").click(); await wait(page, 1300);
+    p = await priv(page, "a1");
+    if (!p.refs.r1.contacted || p.refs.r1.method !== "Email" || !(await page.locator("#modal").isHidden())) fail("contacted date not filled"); else ok("I sent it fills in Date contacted and closes the window");
     await page.locator('[data-refcopy="1"]').click(); await wait(page, 300);
     if ((await priv(page, "a1")).refs.r1.link !== tok) fail("copy made a second link"); else ok("Copy link reuses the same link");
     await snap(page, "05-desk-link-made");
@@ -260,13 +269,18 @@ try {
     const list = await page.locator("#rallList").textContent();
     if ((await page.locator("[data-allmail]").count()) !== 2 || !/Already received/.test(list) || !/No email on file/.test(list)) fail("send-all list: " + list); else ok("send-all lists who still needs the form (skips received, flags missing email)");
     await snap(page, "11-refs-email-all");
-    await page.locator('[data-allmail="1"]').click(); await wait(page, 600);
-    await page.locator('[data-allmail="3"]').click(); await wait(page, 1500);   // edits save ~0.6 s after the last change
-    const mails = (await page.evaluate(() => window.__clicked || [])).filter(h => h.startsWith("mailto:")).map(decodeURIComponent);
+    const mails = [];
+    for (const n of [1, 3]) {
+      await page.locator(`[data-allmail="${n}"]`).click(); await wait(page, 600);
+      mails.push(await page.locator("#rmTo").textContent() + " " + await page.locator("#rmBody").inputValue());
+      await page.locator("#rmSent").click(); await wait(page, 400);
+      if (!(await page.locator("#rallList").isVisible())) fail("didn't come back to the list after I sent it");
+    }
+    await wait(page, 1200);   // edits save ~0.6 s after the last change
     const p = await priv(page, "a1");
     if (mails.length !== 2 || !mails[0].includes("ann.lee@example.com") || !mails[1].includes("kim@example.com") || !mails[0].includes("/ref/" + p.refs.r1.link) || !mails[1].includes("/ref/" + p.refs.r3.link) || p.refs.r1.link === p.refs.r3.link)
       fail("send-all emails: " + JSON.stringify(mails.map(m => m.slice(0, 60)))); else ok("each reference gets their own email with their own link");
-    if ((await page.locator("#rallList").textContent()).match(/Opened ✓/g)?.length !== 2) fail("rows not marked opened"); else ok("sent rows are checked off");
+    if ((await page.locator("#rallList").textContent()).match(/waiting for their answers/g)?.length !== 2 || await page.locator("[data-allmail]").count()) fail("rows not marked sent"); else ok("sent rows are checked off");
     if (!p.refs.r1.contacted || !p.refs.r3.contacted) fail("contacted dates not filled"); else ok("date contacted filled for each");
     await ctx.close();
   }
@@ -346,9 +360,10 @@ try {
     if (await page.locator("#refRemind2").isVisible()) fail("reminder offered too early (3 days)"); else ok("no reminder before 7 days");
     await page.locator('[data-act="refsall"]').click(); await wait(page, 300);
     const rows = await page.locator("#rallList .row").evaluateAll(r => r.map(x => x.textContent.replace(/\s+/g, " ").trim()));
-    if (!/Ann Lee.*Send reminder/.test(rows[0]) || !/Sam Ortiz.*waiting for their answers/.test(rows[1]) || !/Kim Park.*Open email/.test(rows[2])) fail("email-all rows: " + JSON.stringify(rows)); else ok("Email-all window: reminder for Ann, waiting for Sam, first email for Kim");
-    await page.locator('[data-allmail="1"]').click(); await wait(page, 1500);
-    const mail = decodeURIComponent((await page.evaluate(() => window.__clicked || [])).filter(h => h.startsWith("mailto:")).pop() || "");
+    if (!/Ann Lee.*Reminder email/.test(rows[0]) || !/Sam Ortiz.*waiting for their answers/.test(rows[1]) || !/Kim Park.*Show email/.test(rows[2])) fail("email-all rows: " + JSON.stringify(rows)); else ok("Email-all window: reminder for Ann, waiting for Sam, first email for Kim");
+    await page.locator('[data-allmail="1"]').click(); await wait(page, 600);
+    const mail = await page.locator("#rmSubject").inputValue() + " " + await page.locator("#rmBody").inputValue();
+    await page.locator("#rmSent").click(); await wait(page, 1300);
     const p = await priv(page, "a1");
     if (!/Reminder: reference for Georgia Thurmond/.test(mail) || !/friendly reminder/.test(mail) || !mail.includes("/ref/" + p.refs.r1.link)) fail("reminder email: " + mail.slice(0, 160)); else ok("reminder email is polite and carries the same private link");
     if (!p.refs.r1.reminded) fail("reminded date not saved"); else ok("reminder date recorded");
