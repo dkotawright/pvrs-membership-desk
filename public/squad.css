@@ -223,3 +223,17 @@ body:has(#home:not([hidden])), body:has(#app:not([hidden])), body:has(.gate:not(
     border-color:var(--red);outline:2px solid var(--red);outline-offset:1px
   }
 }
+@media screen {
+  /* Keep the saved accent on the staff action and the original dark canvas behind panels. */
+  :root[data-accent] #app #newBtn {background:var(--hot);color:var(--hot-ink)}
+  :root[data-theme="dark"] body {background-color:#141210!important}
+  #app .tabdock .tabs {flex-wrap:wrap;justify-content:center;mask-image:none;-webkit-mask-image:none;padding-right:0}
+  #app .tabdock .tabs button {min-width:0;min-height:44px}
+}
+@media screen and (max-width:520px) {
+  #app .tabdock {width:calc(100% - 16px)}
+  #app .tabdock .tabs {flex:1 1 auto;gap:2px}
+  #app .tabdock .tabs button {flex:1 0 23%;font-size:12px;padding:6px 2px}
+  #app .tabdock .tl-long {display:none}
+  #app .tabdock .tl-short {display:inline}
+}
