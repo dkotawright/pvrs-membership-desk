@@ -217,3 +217,9 @@ body:has(#home:not([hidden])), body:has(#app:not([hidden])), body:has(.gate:not(
     #home .homepath li:nth-child(2)::before {display:none}
   }
 }
+@media screen {
+  :is(#apply,#reference) .af.bad :is(input,select,textarea),
+  :is(#apply,#reference) .bad:is(input,select,textarea,.types,.choice) {
+    border-color:var(--red);outline:2px solid var(--red);outline-offset:1px
+  }
+}
